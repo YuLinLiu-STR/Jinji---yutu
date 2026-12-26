@@ -10,7 +10,6 @@ import {
   Tooltip,
   ZoomControl,
   useMap,
-  useMapEvents,
 } from "react-leaflet";
 import L from "leaflet";
 import type { Feature, FeatureCollection, GeoJsonObject } from "geojson";
@@ -23,7 +22,7 @@ import type { Battle, CityProps, LayerKey, PolyProps, Selection, WindowMode } fr
 
 export type Camera =
   | { type: "fly"; lat: number; lon: number; nonce: number }
-  | { type: "home"; nonce: number };
+  | { type: "home"; nonce: number; animate?: boolean };
 
 type Props = {
   snap: FeatureCollection | null;
@@ -110,15 +109,16 @@ function ZoomWatch({ onZoom }: { onZoom: (zoom: number) => void }) {
   const map = useMap();
   const onZoomRef = useRef(onZoom);
   onZoomRef.current = onZoom;
-  useMapEvents({
-    zoomend: () => {
+  // Keep the listener attached during React updates: fitBounds/setView can
+  // emit zoomend synchronously, before sibling effects are re-subscribed.
+  useEffect(() => {
+    const syncZoom = () => {
       onZoomRef.current(map.getZoom());
       map.getContainer().dataset.zoom = map.getZoom().toFixed(2);
-    },
-  });
-  useEffect(() => {
-    onZoomRef.current(map.getZoom());
-    map.getContainer().dataset.zoom = map.getZoom().toFixed(2);
+    };
+    map.on("zoomend", syncZoom);
+    syncZoom();
+    return () => { map.off("zoomend", syncZoom); };
   }, [map]);
   return null;
 }
@@ -129,7 +129,7 @@ function CameraRig({ camera }: { camera: Camera | null }) {
     if (!camera) return;
     const reduce = prefersReducedMotion();
     if (camera.type === "home") {
-      map.fitBounds(CHINA, { padding: [24, 24], animate: !reduce });
+      map.fitBounds(CHINA, { padding: [24, 24], animate: camera.animate !== false && !reduce });
       return;
     }
     const zoom = Math.max(map.getZoom(), 6.7);
@@ -400,10 +400,11 @@ function divLabel(text: string, className: string, anchor: "center" | "right" = 
 function useViewTick() {
   const map = useMap();
   const [tick, setTick] = useState(0);
-  useMapEvents({
-    zoomend: () => setTick((n) => n + 1),
-    moveend: () => setTick((n) => n + 1),
-  });
+  useEffect(() => {
+    const syncView = () => setTick((n) => n + 1);
+    map.on("zoomend moveend", syncView);
+    return () => { map.off("zoomend moveend", syncView); };
+  }, [map]);
   return { map, tick, zoom: map.getZoom() };
 }
 
@@ -644,10 +645,11 @@ function SeatLayer({
 }) {
   const map = useMap();
   const [view, setView] = useState({ zoom: map.getZoom(), bounds: map.getBounds() });
-  useMapEvents({
-    zoomend: () => setView({ zoom: map.getZoom(), bounds: map.getBounds() }),
-    moveend: () => setView({ zoom: map.getZoom(), bounds: map.getBounds() }),
-  });
+  useEffect(() => {
+    const syncView = () => setView({ zoom: map.getZoom(), bounds: map.getBounds() });
+    map.on("zoomend moveend", syncView);
+    return () => { map.off("zoomend moveend", syncView); };
+  }, [map]);
   const zoom = view.zoom;
   const focus = selection?.kind === "battle" ? battles.find((item) => item.id === selection.id) : undefined;
   const visible = seats.features.filter((feature) => {
@@ -866,7 +868,11 @@ function BattleLayer({
 }) {
   const map = useMap();
   const [zoom, setZoom] = useState(map.getZoom());
-  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+  useEffect(() => {
+    const syncZoom = () => setZoom(map.getZoom());
+    map.on("zoomend", syncZoom);
+    return () => { map.off("zoomend", syncZoom); };
+  }, [map]);
   if (!enabled) return null;
   const visible = battles.filter((battle) => inWindow(battle, year, windowMode));
   const selected = selection?.kind === "battle" ? battles.find((item) => item.id === selection.id) : undefined;

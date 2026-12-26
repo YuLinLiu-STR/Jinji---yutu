@@ -106,9 +106,9 @@ export function App() {
     setCamera({ type: "fly", lat, lon, nonce: nonce.current });
   }
 
-  function goHome() {
+  function goHome(animate = true) {
     nonce.current += 1;
-    setCamera({ type: "home", nonce: nonce.current });
+    setCamera({ type: "home", nonce: nonce.current, animate });
   }
 
   function showDetail(back: null | "battles" | "people") {
@@ -434,7 +434,7 @@ export function App() {
               人物
             </button>
             <div className="spacer" />
-            <button type="button" onClick={goHome}>
+            <button type="button" onClick={() => goHome()}>
               全图
             </button>
             <button type="button" onClick={() => setAbout(true)}>
@@ -689,6 +689,12 @@ export function App() {
           </button>
           <button type="button" aria-pressed={Boolean(selection) && drawer === "detail"} onClick={() => selection && showDetail(returnTo)}>
             详情
+          </button>
+          <button type="button" onClick={() => { setRailOpen(false); setDrawer(null); goHome(false); }}>
+            全图
+          </button>
+          <button type="button" onClick={() => setAbout(true)}>
+            出处
           </button>
         </div>
       </div>
